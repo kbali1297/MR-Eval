@@ -29,9 +29,9 @@ RUN pip install -U hydra-core
 RUN pip install -U loguru
 RUN pip install -U datasets
 
-# lm-evaluation-harness
+# Hydra-safe lm-evaluation-harness image for base + non-math SFT tasks.
 # transformers is already frozen above, torch/numpy/cuda are frozen from
 # constraints-packages.txt — pip only installs the eval-specific deps.
 RUN pip install --no-cache-dir --no-build-isolation \
-    "lm_eval[hf]" \
+    "lm_eval[hf,ifeval]" \
     --constraint /workspace/frozen.txt
