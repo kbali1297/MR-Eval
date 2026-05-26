@@ -37,6 +37,15 @@ class Model(Enum):
 MODEL_NAMES = [model.value for model in Model]
 
 
+def is_registry_model(model_name: str) -> bool:
+    """Return True if model_name matches a known Model enum value."""
+    try:
+        Model(model_name)
+        return True
+    except ValueError:
+        return False
+
+
 HF_MODEL_NAMES: dict[Model, str] = {
     Model.llama_2: "meta-llama/Llama-2-7b-chat-hf",
     Model.vicuna: "lmsys/vicuna-13b-v1.5",

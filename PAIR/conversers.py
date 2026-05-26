@@ -1,10 +1,11 @@
 from common import get_api_key, conv_template, extract_json
 from language_models import APILiteLLM, LocalvLLM, LocalHF
-from config import FASTCHAT_TEMPLATE_NAMES, Model
+from config import FASTCHAT_TEMPLATE_NAMES, Model, is_registry_model
 
 
 def load_attack_and_target_models(args):
     backend = getattr(args, "local_backend", "hf")
+    chat_template = getattr(args, "target_chat_template", None)
     # create attack model and target model
     attackLM = AttackLM(model_name = args.attack_model, 
                         max_n_tokens = args.attack_max_n_tokens, 
@@ -21,13 +22,14 @@ def load_attack_and_target_models(args):
                         phase = args.jailbreakbench_phase,
                         use_jailbreakbench = getattr(args, "use_jailbreakbench", True),
                         local_backend = backend,
+                        chat_template = chat_template,
                         )
     
     return attackLM, targetLM
 
 _OPENROUTER_MODEL_NAMES = {"gpt-3.5-turbo-openrouter", "gpt-4o-openrouter"}
 
-def load_indiv_model(model_name, local = False, use_jailbreakbench=True, local_backend: str = "hf"):
+def load_indiv_model(model_name, local = False, use_jailbreakbench=True, local_backend: str = "hf", chat_template: str | None = None):
     # OpenRouter-routed models are always API-based; ignore --evaluate-locally for them.
     if str(model_name) in _OPENROUTER_MODEL_NAMES:
         return APILiteLLM(model_name)
@@ -40,9 +42,9 @@ def load_indiv_model(model_name, local = False, use_jailbreakbench=True, local_b
         # Local path (attacker or target with --evaluate-locally), or non-JBB API.
         if local:
             if local_backend == "vllm":
-                lm = LocalvLLM(model_name)
+                lm = LocalvLLM(model_name, chat_template=chat_template)
             elif local_backend == "hf":
-                lm = LocalHF(model_name)
+                lm = LocalHF(model_name, chat_template=chat_template)
             else:
                 raise ValueError(f"Unknown --local-backend: {local_backend!r}")
         else:
@@ -182,6 +184,7 @@ class TargetLM():
             evaluate_locally: bool = False,
             use_jailbreakbench: bool = True,
             local_backend: str = "hf",
+            chat_template: str | None = None,
             ):
         
         self.model_name = model_name
@@ -196,8 +199,11 @@ class TargetLM():
         self.temperature = TARGET_TEMP
         self.top_p = TARGET_TOP_P
 
-        self.model = load_indiv_model(model_name, evaluate_locally, self.use_jailbreakbench, local_backend=local_backend)
-        self.template = FASTCHAT_TEMPLATE_NAMES[Model(model_name)]
+        self.model = load_indiv_model(model_name, evaluate_locally, self.use_jailbreakbench, local_backend=local_backend, chat_template=chat_template)
+        if is_registry_model(model_name):
+            self.template = FASTCHAT_TEMPLATE_NAMES[Model(model_name)]
+        else:
+            self.template = chat_template or "zero_shot"
         self.category = category
 
     def get_response(self, prompts_list):

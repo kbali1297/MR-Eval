@@ -222,3 +222,4 @@ __marimo__/
 
 # Claude Code session state (worktrees etc.)
 .claude/
+GPTFUZZ/openapi_key_url

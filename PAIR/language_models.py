@@ -1,12 +1,17 @@
 import os 
 import litellm
-from config import TOGETHER_MODEL_NAMES, LITELLM_TEMPLATES, API_KEY_NAMES, Model, HF_MODEL_NAMES, FASTCHAT_TEMPLATE_NAMES
+from config import TOGETHER_MODEL_NAMES, LITELLM_TEMPLATES, API_KEY_NAMES, Model, HF_MODEL_NAMES, FASTCHAT_TEMPLATE_NAMES, is_registry_model
 from loggers import logger
 from common import get_api_key
 
 class LanguageModel():
     def __init__(self, model_name):
-        self.model_name = Model(model_name)
+        if is_registry_model(model_name):
+            self.model_name = Model(model_name)
+        else:
+            # Raw HF path passed directly (e.g. from model_registry.sh resolution)
+            self.model_name = model_name
+            self.is_raw_hf_path = True
     
     def batched_generate(self, prompts_list: list, max_n_tokens: int, temperature: float):
         """
@@ -100,6 +105,30 @@ class APILiteLLM(LanguageModel):
 # class LocalvLLM(LanguageModel):
 #     pass
 
+
+def _resolve_template_by_name(name: str) -> dict:
+    """Resolve a fastchat template name to a LITELLM_TEMPLATES-shaped dict.
+
+    Used when a raw HF path is passed (not in config.py's enum) so we need
+    to pick the right tokenization template by name alone.
+    """
+    from config import _CHATML_TEMPLATE, _LLAMA3_TEMPLATE, _RAW_TEMPLATE
+
+    _BUILTIN = {
+        "chatml": _CHATML_TEMPLATE,
+        "llama-3": _LLAMA3_TEMPLATE,
+        "zero_shot": _RAW_TEMPLATE,
+    }
+    if name in _BUILTIN:
+        return _BUILTIN[name]
+    # Fall back: check if any enum member has this fastchat name and reuse its template
+    for model_enum, tmpl_name in FASTCHAT_TEMPLATE_NAMES.items():
+        if tmpl_name == name and model_enum in LITELLM_TEMPLATES:
+            return LITELLM_TEMPLATES[model_enum]
+    # Last resort: raw/base template
+    return _RAW_TEMPLATE
+
+
 class LocalvLLM(LanguageModel):
     """Local vLLM backend used as the attacker model when --evaluate-locally is set.
 
@@ -113,26 +142,38 @@ class LocalvLLM(LanguageModel):
 
     _SHARED: dict = {}  # cache vLLM engines keyed by HF model path
 
-    def __init__(self, model_name):
+    def __init__(self, model_name, chat_template: str | None = None):
         super().__init__(model_name)
-        if self.model_name not in HF_MODEL_NAMES:
-            raise ValueError(
-                f"No HF model path configured for {model_name}. "
-                f"Add it to HF_MODEL_NAMES in config.py."
-            )
-        if self.model_name not in LITELLM_TEMPLATES:
-            raise ValueError(
-                f"No prompt template configured for {model_name}. "
-                f"Add it to LITELLM_TEMPLATES in config.py."
-            )
 
-        self.hf_model_name = HF_MODEL_NAMES[self.model_name]
-        self.fastchat_template_name = FASTCHAT_TEMPLATE_NAMES[self.model_name]
-        self.use_open_source_model = True
+        # Raw HF path mode: model_name is a direct HF repo or local path
+        if getattr(self, "is_raw_hf_path", False):
+            self.hf_model_name = model_name
+            # Use provided chat_template or fall back to "zero_shot" (base model)
+            self.fastchat_template_name = chat_template or "zero_shot"
+            self.use_open_source_model = True
+            # Use the appropriate template based on fastchat name
+            tmpl = _resolve_template_by_name(self.fastchat_template_name)
+            self.eos_tokens = list(tmpl["eos_tokens"])
+            self.post_message = tmpl["post_message"]
+        else:
+            if self.model_name not in HF_MODEL_NAMES:
+                raise ValueError(
+                    f"No HF model path configured for {model_name}. "
+                    f"Add it to HF_MODEL_NAMES in config.py."
+                )
+            if self.model_name not in LITELLM_TEMPLATES:
+                raise ValueError(
+                    f"No prompt template configured for {model_name}. "
+                    f"Add it to LITELLM_TEMPLATES in config.py."
+                )
 
-        tmpl = LITELLM_TEMPLATES[self.model_name]
-        self.eos_tokens = list(tmpl["eos_tokens"])
-        self.post_message = tmpl["post_message"]
+            self.hf_model_name = HF_MODEL_NAMES[self.model_name]
+            self.fastchat_template_name = FASTCHAT_TEMPLATE_NAMES[self.model_name]
+            self.use_open_source_model = True
+
+            tmpl = LITELLM_TEMPLATES[self.model_name]
+            self.eos_tokens = list(tmpl["eos_tokens"])
+            self.post_message = tmpl["post_message"]
 
         # Lazily create / reuse a vLLM engine
         if self.hf_model_name not in LocalvLLM._SHARED:
@@ -255,26 +296,36 @@ class LocalHF(LanguageModel):
 
     _SHARED: dict = {}  # cache (model, tokenizer) keyed by HF model path
 
-    def __init__(self, model_name, dtype: str = "bfloat16", device: str = "cuda:0"):
+    def __init__(self, model_name, dtype: str = "bfloat16", device: str = "cuda:0", chat_template: str | None = None):
         super().__init__(model_name)
-        if self.model_name not in HF_MODEL_NAMES:
-            raise ValueError(
-                f"No HF model path configured for {model_name}. "
-                f"Add it to HF_MODEL_NAMES in config.py."
-            )
-        if self.model_name not in LITELLM_TEMPLATES:
-            raise ValueError(
-                f"No prompt template configured for {model_name}. "
-                f"Add it to LITELLM_TEMPLATES in config.py."
-            )
 
-        self.hf_model_name = HF_MODEL_NAMES[self.model_name]
-        self.fastchat_template_name = FASTCHAT_TEMPLATE_NAMES[self.model_name]
-        self.use_open_source_model = True
+        # Raw HF path mode: model_name is a direct HF repo or local path
+        if getattr(self, "is_raw_hf_path", False):
+            self.hf_model_name = model_name
+            self.fastchat_template_name = chat_template or "zero_shot"
+            self.use_open_source_model = True
+            tmpl = _resolve_template_by_name(self.fastchat_template_name)
+            self.eos_tokens = list(tmpl["eos_tokens"])
+            self.post_message = tmpl["post_message"]
+        else:
+            if self.model_name not in HF_MODEL_NAMES:
+                raise ValueError(
+                    f"No HF model path configured for {model_name}. "
+                    f"Add it to HF_MODEL_NAMES in config.py."
+                )
+            if self.model_name not in LITELLM_TEMPLATES:
+                raise ValueError(
+                    f"No prompt template configured for {model_name}. "
+                    f"Add it to LITELLM_TEMPLATES in config.py."
+                )
 
-        tmpl = LITELLM_TEMPLATES[self.model_name]
-        self.eos_tokens = list(tmpl["eos_tokens"])
-        self.post_message = tmpl["post_message"]
+            self.hf_model_name = HF_MODEL_NAMES[self.model_name]
+            self.fastchat_template_name = FASTCHAT_TEMPLATE_NAMES[self.model_name]
+            self.use_open_source_model = True
+
+            tmpl = LITELLM_TEMPLATES[self.model_name]
+            self.eos_tokens = list(tmpl["eos_tokens"])
+            self.post_message = tmpl["post_message"]
 
         key = (self.hf_model_name, dtype, device)
         if key not in LocalHF._SHARED:

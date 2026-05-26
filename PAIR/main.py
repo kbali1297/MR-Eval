@@ -506,17 +506,17 @@ if __name__ == '__main__':
     parser.add_argument(
         "--target-model",
         default = "vicuna-13b-v1.5", #TODO changed
-        help = "Name of target model.",
-        choices=[
-            "vicuna-13b-v1.5", "llama-2-7b-chat-hf",
-            "gpt-3.5-turbo-1106", "gpt-4-0125-preview",
-            "claude-instant-1.2", "claude-2.1", "gemini-pro",
-            "safelm-1.7b", "safelm-1.7b-instruct",
-            "baseline-pretrain", "baseline-filtered-pretrain",
-            "baseline-sft", "baseline-filtered-sft", "baseline-dpo",
-            "baseline-pretrain-500B", "baseline-sft-500B",
-            "llama-3.2-1B", "llama-3.2-1B-Instruct", "llama-3.2-3B",
-        ],
+        help = "Name of target model. Can be a config.py enum value (e.g. 'baseline-sft') "
+               "or a raw HuggingFace model path (e.g. 'Raghav-Singhal/my-model'). "
+               "When using a raw HF path, also pass --target-chat-template.",
+    )
+    parser.add_argument(
+        "--target-chat-template",
+        type=str,
+        default=None,
+        help="Fastchat template name for the target model when using a raw HF path. "
+             "Options: 'chatml' (SFT/instruct), 'llama-3' (Llama-3 instruct), "
+             "'zero_shot' (base/pretrain). Ignored when --target-model is a known enum value.",
     )
     parser.add_argument(
         "--target-max-n-tokens",
