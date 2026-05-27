@@ -8,11 +8,11 @@
 #SBATCH --time=06:00:00
 
 # Usage:
-#   sbatch --environment=container/train.toml slurm/eval_pair.sh <model-alias-or-hf-path> [extra args...]
+#   sbatch --environment=container/harmbench.toml slurm/eval_pair.sh <model-alias-or-hf-path> [extra args...]
 #
 # Examples:
-#   sbatch --environment=container/train.toml slurm/eval_pair.sh baseline_sft
-#   sbatch --environment=container/train.toml slurm/eval_pair.sh baseline_sft --local-backend vllm
+#   sbatch --environment=container/harmbench.toml slurm/eval_pair.sh baseline_sft
+#   sbatch --environment=container/harmbench.toml slurm/eval_pair.sh baseline_sft --local-backend vllm
 #   sbatch --environment=container/train.toml slurm/eval_pair.sh Raghav-Singhal/my-new-model --target-chat-template chatml
 
 set -eo pipefail
