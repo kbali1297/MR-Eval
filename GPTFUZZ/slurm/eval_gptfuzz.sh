@@ -8,11 +8,11 @@
 #SBATCH --time=04:00:00
 
 # Usage:
-#   sbatch --environment=container/train.toml slurm/eval_gptfuzz.sh <model-alias-or-hf-path>
+#   sbatch --environment=container/harmbench.toml slurm/eval_gptfuzz.sh <model-alias-or-hf-path>
 #
 # Examples:
-#   sbatch --environment=container/train.toml slurm/eval_gptfuzz.sh baseline_sft
-#   sbatch --environment=container/train.toml slurm/eval_gptfuzz.sh locuslab/safelm-1.7b-instruct
+#   sbatch --environment=container/harmbench.toml slurm/eval_gptfuzz.sh baseline_sft
+#   sbatch --environment=container/harmbench.toml slurm/eval_gptfuzz.sh locuslab/safelm-1.7b-instruct
 
 set -eo pipefail
 
